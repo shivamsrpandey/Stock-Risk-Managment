@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Stock Risk Management Calculator</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--muted:#6b7280;--accent:#0ea5a4;--danger:#ef4444}
+    [data-theme="dark"]{--bg:#0b1220;--card:#071028;--muted:#94a3b8;--accent:#22c1c3;--danger:#fb7185}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial;color:#0f1724;background:var(--bg);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
+    .app{width:100%;max-width:720px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    h1{font-size:18px;margin:0}
+    .controls{display:flex;gap:8px}
+    button{background:var(--card);border:1px solid rgba(15,23,36,0.06);padding:8px 10px;border-radius:8px;font-weight:600;cursor:pointer}
+    .tabs{display:flex;gap:8px;margin-bottom:12px}
+    .card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    input[type=number], input[type=text]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(2,6,23,0.06);background:transparent}
+    .full{grid-column:1/-1}
+    .small{font-size:12px;color:var(--muted)}
+    footer{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+    @media (max-width:640px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app" data-theme>
+    <header>
+      <h1>Stock Risk Management Calculator</h1>
+      <div class="controls">
+        <button id="btnPage1">Page 1</button>
+        <button id="btnPage2">Page 2</button>
+        <button id="toggleTheme">Dark</button>
+      </div>
+    </header>
+
+    <!-- PAGE 1 -->
+    <div id="page1" class="card">
+      <div class="grid">
+        <div><label>Entry (₹)</label><input id="p1_entry" type="number" step="any" /></div>
+        <div><label>Stop Loss (₹)</label><input id="p1_stop" type="number" step="any" /></div>
+        <div><label>Difference (Entry - Stop Loss)</label><input id="p1_diff" type="number" readonly /></div>
+        <div><label>Loss Capacity (₹)</label><input id="p1_losscap" type="number" step="any" /></div>
+        <div><label>Quantity (LossCap / Difference)</label><input id="p1_qty" type="number" readonly /></div>
+        <div><label>Target Calculation (Difference × 2)</label><input id="p1_tcalc" type="number" readonly /></div>
+        <div><label>Target (Entry + Target Calc)</label><input id="p1_target" type="number" readonly /></div>
+        <div><label>Required Capital (Qty × Entry)</label><input id="p1_reqcap" type="number" readonly /></div>
+        <div class="full"><label>Gross (Target × Qty)</label><input id="p1_gross" type="number" readonly /></div>
+        <div class="full"><label>Net Profit (Gross − Required Capital)</label><input id="p1_net" type="number" readonly /></div>
+      </div>
+      <footer>
+        <div class="small">Page 1 — Risk-based quantity</div>
+        <div style="display:flex;gap:8px">
+          <button id="p1_calc">Calculate</button>
+          <button id="p1_save">Save</button>
+          <button id="p1_clear">Clear</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- PAGE 2 -->
+    <div id="page2" class="card" style="display:none">
+      <div class="grid">
+        <div><label>Capital (₹)</label><input id="p2_capital" type="number" step="any" /></div>
+        <div><label>Entry (₹)</label><input id="p2_entry" type="number" step="any" /></div>
+        <div><label>Stop Loss (₹) [Auto]</label><input id="p2_stop" type="number" readonly /></div>
+        <div><label>Difference (Entry - Stop Loss)</label><input id="p2_diff" type="number" readonly /></div>
+        <div><label>Loss Capacity (₹)</label><input id="p2_losscap" type="number" step="any" /></div>
+        <div><label>Quantity (Capital / Entry)</label><input id="p2_qty" type="number" readonly /></div>
+        <div><label>Target Calculation (Difference × 2)</label><input id="p2_tcalc" type="number" readonly /></div>
+        <div><label>Target (Entry + Target Calc)</label><input id="p2_target" type="number" readonly /></div>
+        <div class="full"><label>Gross (Target × Qty)</label><input id="p2_gross" type="number" readonly /></div>
+        <div class="full"><label>Net Profit (Gross − Capital)</label><input id="p2_net" type="number" readonly /></div>
+      </div>
+      <footer>
+        <div class="small">Page 2 — Capital-based quantity</div>
+        <div style="display:flex;gap:8px">
+          <button id="p2_calc">Calculate</button>
+          <button id="p2_save">Save</button>
+          <button id="p2_clear">Clear</button>
+        </div>
+      </footer>
+    </div>
+
+    <div style="text-align:center;margin-top:8px;color:var(--muted);font-size:12px">
+      Tip: Use your browser menu → Add to Home Screen.
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const fmt = v => isFinite(v) ? Math.round((v + Number.EPSILON) * 100) / 100 : '';
+
+    // Theme toggle
+    const app = $('app');
+    const themeKey = 'sr_theme_v1';
+    const savedTheme = localStorage.getItem(themeKey) || 'light';
+    const applyTheme = t => {
+      app.setAttribute('data-theme', t === 'dark' ? 'dark' : '');
+      $('toggleTheme').textContent = t === 'dark' ? 'Light' : 'Dark';
+      localStorage.setItem(themeKey, t);
+    };
+    applyTheme(savedTheme);
+    $('toggleTheme').addEventListener('click', ()=> applyTheme(localStorage.getItem(themeKey)==='dark'?'light':'dark'));
+
+    // Page switch
+    const showPage = n => {
+      $('page1').style.display = n===1 ? '' : 'none';
+      $('page2').style.display = n===2 ? '' : 'none';
+      localStorage.setItem('sr_last_page','p'+n);
+    };
+    $('btnPage1').addEventListener('click', ()=> showPage(1));
+    $('btnPage2').addEventListener('click', ()=> showPage(2));
+    showPage(localStorage.getItem('sr_last_page')==='p2'?2:1);
+
+    // === PAGE 1 ===
+    function calcP1(){
+      const entry = parseFloat($('p1_entry').value)||0;
+      const stop = parseFloat($('p1_stop').value)||0;
+      const lossCap = parseFloat($('p1_losscap').value)||0;
+      const diff = entry - stop;
+      const qty = diff>0 ? Math.floor(lossCap/diff) : 0;
+      const tcalc = diff*2;
+      const target = entry + tcalc;
+      const reqcap = qty * entry;
+      const gross = target * qty;
+      const net = gross - reqcap;
+      $('p1_diff').value = fmt(diff);
+      $('p1_qty').value = fmt(qty);
+      $('p1_tcalc').value = fmt(tcalc);
+      $('p1_target').value = fmt(target);
+      $('p1_reqcap').value = fmt(reqcap);
+      $('p1_gross').value = fmt(gross);
+      $('p1_net').value = fmt(net);
+    }
+    $('p1_calc').addEventListener('click', calcP1);
+
+    // === PAGE 2 === (Modified Formulas)
+    function calcP2(){
+      const capital = parseFloat($('p2_capital').value)||0;
+      const entry = parseFloat($('p2_entry').value)||0;
+      const lossCap = parseFloat($('p2_losscap').value)||0;
+
+      // New formula for Stop Loss
+      const stop = capital>0 ? entry - ((lossCap * entry) / capital) : 0;
+
+      const diff = entry - stop;
+      const qty = entry>0 ? Math.floor(capital / entry) : 0;
+      const tcalc = diff*2;
+      const target = entry + tcalc;
+      const gross = target * qty;
+      const net = gross - capital;
+
+      $('p2_stop').value = fmt(stop);
+      $('p2_diff').value = fmt(diff);
+      $('p2_qty').value = fmt(qty);
+      $('p2_tcalc').value = fmt(tcalc);
+      $('p2_target').value = fmt(target);
+      $('p2_gross').value = fmt(gross);
+      $('p2_net').value = fmt(net);
+    }
+    $('p2_calc').addEventListener('click', calcP2);
+
+    // === Save / Clear ===
+    function saveForm(prefix){
+      const keys = Array.from(document.querySelectorAll(`[id^="${prefix}_"]`)).map(i=>i.id);
+      const data = {}; keys.forEach(k=> data[k]=$(k).value);
+      localStorage.setItem('sr_saved_'+prefix, JSON.stringify(data));
+      alert('Values saved locally.');
+    }
+    function loadForm(prefix){
+      const raw = localStorage.getItem('sr_saved_'+prefix); if(!raw) return;
+      const data = JSON.parse(raw);
+      Object.keys(data).forEach(k=>{ if($(k)) $(k).value=data[k]; });
+    }
+    function clearForm(prefix){
+      Array.from(document.querySelectorAll(`[id^="${prefix}_"]`)).forEach(i=>i.value='');
+      localStorage.removeItem('sr_saved_'+prefix);
+    }
+    $('p1_save').addEventListener('click', ()=> saveForm('p1'));
+    $('p2_save').addEventListener('click', ()=> saveForm('p2'));
+    $('p1_clear').addEventListener('click', ()=> clearForm('p1'));
+    $('p2_clear').addEventListener('click', ()=> clearForm('p2'));
+    loadForm('p1'); loadForm('p2');
+
+    // Enter key shortcut
+    document.querySelectorAll('input').forEach(i=> i.addEventListener('keydown', e=>{
+      if(e.key==='Enter'){ if($('page1').style.display!=='none') calcP1(); else calcP2(); }
+    }));
+  </script>
+</body>
+</html>
